@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DigiMali Dashboard</title></head>
+<body>
+  <h1>Merchant {{ merchant_id }}</h1>
+  <h2>Wallet</h2>
+  {% if wallet %}
+    <p>{{ wallet.balance }} {{ wallet.currency }}</p>
+  {% else %}
+    <p>No wallet found.</p>
+  {% endif %}
+
+  <h2>Recent transactions</h2>
+  <ul>
+    {% for t in transactions %}
+      <li>{{ t.created_at }} - {{ t.type }} - {{ t.amount }} - {{ t.status }}</li>
+    {% empty %}
+      <li>No transactions.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Ask DigiMali</h2>
+  <form id="chat-form">
+    <input name="message" id="message" placeholder="What is my wallet balance?" />
+    <button type="submit">Send</button>
+  </form>
+  <pre id="reply"></pre>
+
+  <script>
+    const form = document.getElementById('chat-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const message = document.getElementById('message').value;
+      const res = await fetch(window.location.pathname + 'chat/', {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        body: new URLSearchParams({message})
+      });
+      const data = await res.json();
+      document.getElementById('reply').textContent = data.reply || data.error;
+    });
+  </script>
+</body>
+</html>
