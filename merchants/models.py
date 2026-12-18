@@ -7,6 +7,7 @@ class Merchant(models.Model):
     merchant_id = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=255)
     email = models.EmailField()
+    api_secret = models.CharField(max_length=64, blank=True) #per-merchant key
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -14,15 +15,20 @@ class Merchant(models.Model):
 
 
 class Wallet(models.Model):
-    merchant = models.ForeignKey(Merchant, on_delete=models.CASCADE,
-                                 related_name='wallets')
+    merchant = models.OneToOneField(
+        Merchant, on_delete=models.CASCADE, related_name="wallet"
+    )
     balance = models.DecimalField(max_digits=12, decimal_places=2)
-    currency = models.CharField(max_length=3,
-                                default='ZAR')  # Default currency is ZAR
+    currency = models.CharField(max_length=3, default="ZAR")
     updated_at = models.DateTimeField(auto_now=True)
 
-    def __str__(self):
-        return f"{self.merchant.name}'s Wallet ({self.currency})"
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(balance__gte=0),
+                name="wallet_balance_non_negative",
+),
+        ]
 
 
 class Transaction(models.Model):
