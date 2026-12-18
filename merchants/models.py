@@ -1,7 +1,6 @@
 from django.db import models
 
 # database models here
-from django.db import models
 
 
 class Merchant(models.Model):

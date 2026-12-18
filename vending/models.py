@@ -24,3 +24,9 @@ class Purchase(models.Model):
     )
     digimali_reference = models.CharField(max_length=128, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PurchaseKey(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    merchant_id = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
