@@ -1,7 +1,5 @@
 from django.db import models
 
-# database models here.
-
 
 class Purchase(models.Model):
     STATUS_CHOICES = [
@@ -22,8 +20,22 @@ class Purchase(models.Model):
         choices=STATUS_CHOICES,
         default='pending',
     )
-    digimali_reference = models.CharField(max_length=128, unique=True)
+    digimali_reference = models.CharField(
+        max_length=128,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=['pending', 'confirmed', 'failed']),
+                name='purchase_status_valid',
+            ),
+        ]
 
 
 class PurchaseKey(models.Model):
