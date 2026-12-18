@@ -9,6 +9,10 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      - MCP_SERVER_URL=http://mcp:8001/mcp
+    depends_on:
+      - mcp
   mcp:
     build: .
     command: python -m mcp_server.server # Run the MCP server on port 8001
