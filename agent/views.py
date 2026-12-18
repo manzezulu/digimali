@@ -93,6 +93,7 @@ def dashboard(request, merchant_id):
         "merchant_id": merchant_id,
         "wallet": wallet,
         "transactions": transactions,
+        "merchant_secret": request.session.get("merchant_secret", ""),
     })
 
 
