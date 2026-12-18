@@ -3,6 +3,8 @@ import json
 import os
 import uuid
 
+from functools import wraps
+
 from asgiref.sync import async_to_sync
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
@@ -16,6 +18,28 @@ from merchants.models import Merchant, Wallet, Transaction
 from vending.models import Purchase, PurchaseKey
 
 
+def merchant_auth_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, merchant_id, *args, **kwargs):
+        merchant = Merchant.objects.filter(merchant_id=merchant_id).first()
+        if not merchant or not merchant.api_secret:
+            return JsonResponse({"error": "Unknown merchant"}, status=404)
+
+        supplied = (
+            request.headers.get("X-Merchant-Secret")
+            or request.GET.get("secret")
+            or request.session.get("merchant_secret")
+            or ""
+        )
+        if not supplied or supplied != merchant.api_secret:
+            return JsonResponse({"error": "Unauthorized"}, status=401)
+
+        request.session["merchant_secret"] = supplied
+        return view_func(request, merchant_id, *args, **kwargs)
+    return _wrapped
+
+
+@merchant_auth_required
 def dashboard(request, merchant_id):
     merchant = Merchant.objects.filter(merchant_id=merchant_id).first()
     wallet = Wallet.objects.filter(merchant=merchant).first() if merchant else None
@@ -121,14 +145,15 @@ def _record_purchase(merchant_id: str, amount, meter_no: str, payload: dict) -> 
     if not merchant:
         return
 
-    ref = payload.get("id") or payload.get("reference") or ""
+    ref = payload.get("id") or payload.get("reference") or None
+
     with transaction.atomic():
         Purchase.objects.create(
             merchant=merchant,
             meter_number=meter_no,
             amount=amount,
             status="confirmed",
-            digimali_reference=str(ref),
+            digimali_reference=ref,
         )
         Transaction.objects.create(
             merchant=merchant,
@@ -136,9 +161,8 @@ def _record_purchase(merchant_id: str, amount, meter_no: str, payload: dict) -> 
             amount=amount,
             meter_number=meter_no,
             status="confirmed",
-            reference=str(ref) or f"local-{uuid.uuid4().hex[:12]}",
+            reference=str(ref) if ref else f"local-{uuid.uuid4().hex[:12]}",
         )
-
 
 def _execute_confirmed_purchase(merchant_id: str, pending: dict) -> str:
     """Claim the idempotency key, call the MCP purchase tool, and record locally."""
@@ -177,7 +201,7 @@ def _execute_confirmed_purchase(merchant_id: str, pending: dict) -> str:
 
     return summarise("purchase_electricity", result)
 
-
+@merchant_auth_required
 def chat(request, merchant_id):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
