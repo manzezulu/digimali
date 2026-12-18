@@ -30,7 +30,7 @@ See [docs/schema.md](docs/schema.md).
 ## Installation
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/manzezulu/digimali.git
 cd digimali
 cp .env.example .env
 ```
