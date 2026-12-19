@@ -71,6 +71,112 @@ browser
 └────────────────────────────────────────────────────────────────┘
 ```
 
+## Use case diagram
+
+```mermaid
+flowchart LR
+  merchant(["Merchant"])
+  digimali_api(["DigiMali API"])
+
+  subgraph digimali_web_app
+    uc_dashboard(["View dashboard"])
+    uc_chat(["Chat with agent"])
+    uc_wallet(["View wallet activity"])
+    uc_buy(["Buy vending item"])
+    uc_confirm(["Confirm purchase"])
+    uc_profile(["View merchant profile"])
+  end
+
+  merchant --- uc_dashboard
+  merchant --- uc_chat
+  merchant --- uc_wallet
+  merchant --- uc_buy
+  merchant --- uc_profile
+
+  uc_buy -. include .-> uc_confirm
+
+  uc_wallet --- digimali_api
+  uc_buy --- digimali_api
+  uc_profile --- digimali_api
+```
+
+## Schema diagram
+
+> Only `Merchant.api_secret` and the unique `PurchaseKey.key` come from the
+> design notes. Other fields are assumptions, so check them against the Django
+> models in `merchants/models.py` and `vending/models.py`.
+
+```mermaid
+erDiagram
+  MERCHANT ||--|| WALLET : owns
+  WALLET ||--o{ TRANSACTION : records
+  MERCHANT ||--o{ PURCHASE : makes
+  PURCHASE ||--o| PURCHASE_KEY : guarded_by
+
+  MERCHANT {
+    int id PK
+    string name
+    string api_secret UK
+    datetime created_at
+  }
+  WALLET {
+    int id PK
+    int merchant_id FK
+    decimal balance
+  }
+  TRANSACTION {
+    int id PK
+    int wallet_id FK
+    decimal amount
+    string tx_type
+    datetime created_at
+  }
+  PURCHASE {
+    int id PK
+    int merchant_id FK
+    string product
+    decimal amount
+    string status
+    datetime created_at
+  }
+  PURCHASE_KEY {
+    int id PK
+    int purchase_id FK
+    string key UK
+    boolean used
+  }
+```
+
+## Sequence diagram (chat)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant browser
+  participant agent
+  participant mcp_client
+  participant mcp_server
+  participant digimali_client
+  participant digimali_rest_api
+
+  browser->>agent: POST /merchants/id/chat with X-Merchant-Secret
+  agent->>agent: verify secret, choose_tool
+  alt purchase tool and not confirmed
+    agent-->>browser: ask merchant to confirm
+  else allowed
+    agent->>mcp_client: call_tool
+    mcp_client->>mcp_server: tools/call (streamable http)
+    mcp_server->>digimali_client: get_client and run tool
+    digimali_client->>digimali_rest_api: HTTPS with Authorization Token
+    digimali_rest_api-->>digimali_client: JSON response
+    digimali_client-->>mcp_server: parsed result
+    mcp_server-->>mcp_client: JSON string, token redacted
+    mcp_client-->>agent: tool result
+    agent->>agent: summarise
+    agent-->>browser: JSON reply
+  end
+```
+
 ## Request flow (chat)
 
 1. Browser sends `POST /merchants/<merchant_id>/chat/` with `message` and
