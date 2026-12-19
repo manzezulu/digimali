@@ -71,6 +71,7 @@ docker compose up -d --build
 Then seed the sandbox merchant and wallet:
 
 ```bash
+docker compose exec web python manage.py migrate
 docker compose exec web python manage.py seed_sandbox
 ```
 
