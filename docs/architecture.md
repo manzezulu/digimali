@@ -3,62 +3,72 @@
 ## Pattern
 
 Layered architecture (presentation → business → persistence → database) with
-the MCP server as an external service over Streamable HTTP. Each layer is independently testable, and
-the MCP server and DigiMali API are independent services with defined
-interfaces.
+the MCP server as an external service over Streamable HTTP. Each layer is
+independently testable, and `mcp_server` and the DigiMali REST API are
+independent services with defined interfaces.
 
 ## Integration flow
 
 ```
-Web app → Django backend / AI agent → MCP client → DigiMali MCP server
-        → DigiMali REST API (development)
+browser
+  → django_backend (agent.service.handle_message)
+  → mcp_client
+  → mcp_server
+  → digimali_client
+  → digimali_rest_api (development)
 ```
 
 ## Components
 
 | Component | Path | Responsibility |
 |---|---|---|
-| Django project | `mysite/` | Settings, root URLs, WSGI |
-| Merchants app | `merchants/` | Merchant, Wallet, Transaction models; DRF views; seed command |
-| Vending app | `vending/` | Purchase and PurchaseKey models; purchase service; confirmation gate |
-| Agent app | `agent/` | `choose_tool`, `summarise`, `handle_message`, MCP client, dashboard/chat views |
-| MCP server | `mcp_server/` | FastMCP server, five tools, JSON-string returns, token redaction |
-| DigiMali client | `digimali_client/` | HTTP client, auth, error handling, mock mode, date defaults |
-| Templates | `templates/` | Dashboard UI |
-| Tests | `tests/` | Client, models, logic, views, MCP tools, auth, constraints, config |
+| `mysite` | `mysite/` | Django project: settings, root URLs, WSGI |
+| `merchants` | `merchants/` | Merchant, Wallet, Transaction models; DRF views; seed command |
+| `vending` | `vending/` | Purchase and PurchaseKey models; purchase service; confirmation gate |
+| `agent` | `agent/` | `choose_tool`, `summarise`, `handle_message`, `mcp_client`, dashboard/chat views |
+| `mcp_server` | `mcp_server/` | FastMCP server, five tools, JSON-string returns, token redaction |
+| `digimali_client` | `digimali_client/` | HTTP client, auth, error handling, mock mode, date defaults |
+| `templates` | `templates/` | Dashboard UI |
+| `tests` | `tests/` | Client, models, logic, views, MCP tools, auth, constraints, config |
 
 ## Layers
 
 | Layer | In DigiMali |
 |---|---|
-| Presentation | Dashboard + chat UI (Django templates + Bootstrap 5) |
-| Business | Django views, DRF serializers, AI agent orchestration, purchase logic |
-| Persistence | Django models / ORM |
+| Presentation | `dashboard` + `chat_ui` (Django templates + Bootstrap 5) |
+| Business | Django views, DRF serializers, `agent` orchestration, `purchase_logic` |
+| Persistence | `django_orm` (Django models / ORM) |
 | Database | SQLite (local) / PostgreSQL (deployed) |
-| External service | MCP client → MCP server → DigiMali REST API |
+| External service | `mcp_client` → `mcp_server` → `digimali_rest_api` |
 
 ## Block diagram
 
 ```
-┌──────────────────────────────────────────────┐
-│              DIGIMALI WEB APP                │
-│  PRESENTATION: Dashboard │ Chat UI           │
-│  BUSINESS: Django views/DRF │ Agent │ Purchase logic │
-│  PERSISTENCE: Django models (ORM)            │
-│  DATABASE: SQLite (local) / PostgreSQL       │
-└──────────────────────┬───────────────────────┘
-                       │
-                       ▼
-┌──────────────────┐  Streamable HTTP  ┌──────────────────────────┐
-│   MCP CLIENT     │◄─────────────────►│  MCP SERVER (port 8001)  │
-└──────────────────┘                   │  5 tools                 │
-                                       └────────────┬─────────────┘
-                                                    │ HTTPS + Token
-                                                    ▼
-                                       ┌──────────────────────────┐
-                                       │  DIGIMALI REST API       │
-                                       │  stage-api.digimali.co.za│
-                                       └──────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│ digimali_web_app (django, port 8000)                           │
+├────────────────────────────────────────────────────────────────┤
+│ presentation : dashboard | chat_ui                             │
+│ business     : views (drf) | agent | purchase_logic            │
+│ persistence  : django_orm (models)                             │
+│ database     : sqlite (local) | postgresql (deployed)          │
+├────────────────────────────────────────────────────────────────┤
+│ mcp_client   : agent/mcp_client.py                             │
+└────────────────────────────────────────────────────────────────┘
+                                 │
+                                 │ streamable http (/mcp)
+                                 ▼
+┌────────────────────────────────────────────────────────────────┐
+│ mcp_server (port 8001, fastmcp, 5 tools)                       │
+├────────────────────────────────────────────────────────────────┤
+│ tools.py → digimali_client (auth, errors, mock mode)           │
+└────────────────────────────────────────────────────────────────┘
+                                 │
+                                 │ https + token
+                                 ▼
+┌────────────────────────────────────────────────────────────────┐
+│ digimali_rest_api (external)                                   │
+│ stage-api.digimali.co.za                                       │
+└────────────────────────────────────────────────────────────────┘
 ```
 
 ## Request flow (chat)
@@ -81,13 +91,13 @@ Web app → Django backend / AI agent → MCP client → DigiMali MCP server
 
 ## Key design points
 
-- **MCP server is a separate service** (`mcp` in Docker Compose) - it can be
+- **`mcp_server` is a separate service** (`mcp` in Docker Compose). It can be
   tested and demonstrated independently with MCP Inspector.
-- **DigiMali client is the only place that knows the upstream API.** Auth,
+- **`digimali_client` is the only place that knows the upstream API.** Auth,
   error handling, timeouts, environment switching, and date defaults live
   there.
-- **Confirmation gate lives in the service layer** (`vending/services.py` and
-  the `chat` view), not only in the MCP tool. Defence in depth.
+- **The confirmation gate lives in the service layer** (`vending/services.py`
+  and the `chat` view), not only in the MCP tool. Defence in depth.
 - **Idempotency:** a one-use `PurchaseKey` (DB unique constraint) + session
   `pop`.
 - **Authorisation:** `X-Merchant-Secret` matching `Merchant.api_secret`,
